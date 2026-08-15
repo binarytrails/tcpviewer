@@ -80,43 +80,42 @@ app.get('/', function(req, res)
    res.sendFile(__dirname + '/index.html');
 });
 
-io.on('connection', function(socket)
-{ 
-    var images_abspath = __dirname + static_dir + images_dir,
-        files = fs.readdirSync(images_abspath),
-        images = getImages(files, images_abspath);
+var images_abspath = __dirname + static_dir + images_dir,
+    files = fs.readdirSync(images_abspath),
+    images = getImages(files, images_abspath);
 
+watcher.on('create', function(file)
+{
+    images.push(basename(file));
+    io.sockets.emit('addImage', basename(file), images_dir);
+});
+
+watcher.on('remove', function(file)
+{
+    if (images.indexOf(basename(file)) != -1)
+    {
+        removeElementFromArray(images, basename(file));
+        io.sockets.emit('removeImage', basename(file));
+        // TODO keep or erase the record from the database?
+    }
+});
+
+io.on('connection', function(socket)
+{
     socket.emit('addImages', images, images_dir);
-    
-    watcher.on('create', function(file)
-    {
-        images.push(basename(file));
-        socket.emit('addImage', basename(file), images_dir);
-    }); 
-    
-    watcher.on('remove', function(file)
-    {
-        if (images.indexOf(basename(file)) != -1)
-        {
-            removeElementFromArray(images, basename(file));
-            socket.emit('removeImage', basename(file));
-            // TODO keep or erase the record from the database?
-        }
-    });
 
     socket.on("getData", function(filename)
-    { 
+    {
         hash = filename.substr(0, filename.lastIndexOf("."));
 
         var sqlQuery = "SELECT * FROM Images WHERE HASH = '" + hash  + "';";
         sock = this;
-        
+
         data = database.get(sqlQuery, function(error, row)
         {
             sock.emit('setBackData', filename, row);
         });
     });
-
 });
 
 watcher.close(watched_dir);
